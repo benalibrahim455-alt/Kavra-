@@ -1,0 +1,6 @@
+{
+  "name": "KAVRA — Digital Hotel Guest Experience Platform",
+  "description": "Smart Hospitality. Better Guest Experiences. QR-powered digital hotel guides, multilingual guest concierge, room service requests, and centralized hotel management.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
