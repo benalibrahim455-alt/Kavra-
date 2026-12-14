@@ -161,14 +161,39 @@ export function GuestConcierge({ slug, initialRoom = '', onExitGuest }: GuestCon
     [trayItems],
   );
 
+  const navigateSection = (section: SectionKey) => {
+    setActiveSection(section);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const handleCopyWifi = async () => {
-    if (!bundle?.wifi?.password) return;
+    const pass = bundle?.wifi?.password;
+    if (!pass) return;
+    let success = false;
     try {
-      await navigator.clipboard.writeText(bundle.wifi.password);
-      setCopiedWifi(true);
-      setTimeout(() => setCopiedWifi(false), 2500);
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(pass);
+        success = true;
+      }
     } catch {
-      // Fallback copy
+      success = false;
+    }
+    if (!success) {
+      const ta = document.createElement('textarea');
+      ta.value = pass;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        success = document.execCommand('copy');
+      } catch {
+        success = false;
+      }
+      document.body.removeChild(ta);
+    }
+    if (success) {
       setCopiedWifi(true);
       setTimeout(() => setCopiedWifi(false), 2500);
     }
@@ -508,7 +533,7 @@ export function GuestConcierge({ slug, initialRoom = '', onExitGuest }: GuestCon
         <nav className="hidden lg:flex items-center gap-1.5 overflow-x-auto pb-1">
           <button
             type="button"
-            onClick={() => setActiveSection('home')}
+            onClick={() => navigateSection('home')}
             className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
               activeSection === 'home'
                 ? 'bg-[#101014] text-white'
@@ -521,7 +546,7 @@ export function GuestConcierge({ slug, initialRoom = '', onExitGuest }: GuestCon
             <button
               key={svc.id}
               type="button"
-              onClick={() => setActiveSection((svc.key as SectionKey) || 'home')}
+              onClick={() => navigateSection((svc.key as SectionKey) || 'home')}
               className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                 activeSection === svc.key
                   ? 'bg-[#7138D8] text-white'
@@ -554,7 +579,7 @@ export function GuestConcierge({ slug, initialRoom = '', onExitGuest }: GuestCon
                       'feedback',
                       'contact',
                     ];
-                    setActiveSection(
+                    navigateSection(
                       validKeys.includes(svc.key as SectionKey)
                         ? (svc.key as SectionKey)
                         : 'room_service',
@@ -1010,6 +1035,14 @@ export function GuestConcierge({ slug, initialRoom = '', onExitGuest }: GuestCon
                 </div>
 
                 <div className="flex flex-col sm:flex-row gap-3">
+                  <input
+                    type="text"
+                    value={selectedRoom}
+                    onChange={(e) => setSelectedRoom(e.target.value)}
+                    placeholder={ui.roomLabel}
+                    aria-label={ui.roomLabel}
+                    className="sm:w-28 min-h-[44px] px-3.5 py-2 rounded-xl bg-white/10 border border-white/15 font-mono text-sm text-white placeholder:text-white/50 focus:outline-none focus:border-[#B99AFF]"
+                  />
                   <input
                     type="text"
                     value={orderNotes}

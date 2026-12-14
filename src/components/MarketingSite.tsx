@@ -14,20 +14,157 @@ import {
 } from 'lucide-react';
 import { KavraLogo } from './KavraLogo.tsx';
 import { generateQrDataUrl, getHotelGuestUrl } from '../lib/qr.ts';
-import type { PlanName, PricingPlan } from '../types/kavra.ts';
+import type { LanguageCode, PlanName, PricingPlan } from '../types/kavra.ts';
 
 interface MarketingSiteProps {
+  lang: LanguageCode;
+  onChangeLang: (lang: LanguageCode) => void;
   onOpenGuestDemo: (slug?: string) => void;
   onOpenAuth: (mode?: 'hotel' | 'super_admin' | 'register') => void;
 }
 
-export function MarketingSite({ onOpenGuestDemo, onOpenAuth }: MarketingSiteProps) {
+const MARKETING_TEXT: Record<
+  LanguageCode,
+  {
+    navPlatform: string;
+    navDemo: string;
+    navPricing: string;
+    navAbout: string;
+    navContact: string;
+    navCta: string;
+    kicker: string;
+    heroTitle: string;
+    heroDesc: string;
+    ctaStart: string;
+    ctaExplore: string;
+    openLiveDemo: string;
+    proof1: string;
+    proof2: string;
+    proof3: string;
+    proof4: string;
+    qrKicker: string;
+    qrTitle: string;
+    qrDesc: string;
+    launchRoyal: string;
+    openAdmin: string;
+    aboutKicker: string;
+    aboutTitle: string;
+    pricingKicker: string;
+    pricingTitle: string;
+    contactKicker: string;
+    contactTitle: string;
+    submitInquiry: string;
+  }
+> = {
+  en: {
+    navPlatform: 'Platform',
+    navDemo: 'Guest Demo',
+    navPricing: 'Pricing',
+    navAbout: 'About',
+    navContact: 'Contact',
+    navCta: 'Hotel Portal',
+    kicker: 'Smart Hospitality · Better Guest Experiences',
+    heroTitle: 'The Smarter Way to Experience Hospitality.',
+    heroDesc:
+      'KAVRA equips hotels, riads, guesthouses, and resorts with scannable in-room QR guides, instant Wi-Fi connection, multilingual dining menus, and a unified operations dashboard.',
+    ctaStart: 'Get Started',
+    ctaExplore: 'Explore Platform',
+    openLiveDemo: 'Open Live Guest Concierge',
+    proof1: 'Routine front-desk phone inquiries',
+    proof2: 'English, French & Arabic with RTL',
+    proof3: 'Instant QR guide with zero app install',
+    proof4: 'Direct spa & in-room dining requests',
+    qrKicker: 'Instant QR Concierge',
+    qrTitle: 'One permanent QR code per property. Updated in real time from your desk.',
+    qrDesc:
+      'Place printed KAVRA plaques in suites, lobbies, or dining tables. Whenever you update your Wi-Fi password, seasonal menu, or breakfast hours, your hotel QR code keeps working without reprinting a single card.',
+    launchRoyal: 'Launch Royal Palace Demo',
+    openAdmin: 'Open Hotel Admin',
+    aboutKicker: 'About KAVRA',
+    aboutTitle: 'Crafted for modern riads, independent hotels, and luxury resorts.',
+    pricingKicker: 'Transparent Demo Plans',
+    pricingTitle: 'Flexible plans built for every property size.',
+    contactKicker: 'Partner With KAVRA',
+    contactTitle: 'Bring smart digital hospitality to your property.',
+    submitInquiry: 'Submit Inquiry',
+  },
+  fr: {
+    navPlatform: 'Plateforme',
+    navDemo: 'Démo Client',
+    navPricing: 'Tarifs',
+    navAbout: 'À Propos',
+    navContact: 'Contact',
+    navCta: 'Portail Hôtel',
+    kicker: 'Hospitalité Intelligente · Expérience Client Augmentée',
+    heroTitle: 'The Smarter Way to Experience Hospitality.',
+    heroDesc:
+      'KAVRA offre aux hôtels, riads et resorts des guides digitaux par QR code, une connexion Wi-Fi instantanée, des menus multilingues et un tableau de bord centralisé.',
+    ctaStart: 'Commencer',
+    ctaExplore: 'Explorer la Plateforme',
+    openLiveDemo: 'Ouvrir la Conciergerie Live',
+    proof1: 'Appels répétitifs à la réception',
+    proof2: 'Français, Anglais & Arabe (RTL)',
+    proof3: 'Accès QR instantané sans application',
+    proof4: 'Commandes spa & room service directes',
+    qrKicker: 'Conciergerie QR Instantanée',
+    qrTitle: 'Un QR code permanent par établissement. Mis à jour en temps réel.',
+    qrDesc:
+      'Placez vos plaques KAVRA dans les suites et à la réception. Modifiez le mot de passe Wi-Fi ou la carte du restaurant à tout moment sans jamais réimprimer vos codes QR.',
+    launchRoyal: 'Lancer la Démo Royal Palace',
+    openAdmin: 'Ouvrir Admin Hôtel',
+    aboutKicker: 'À Propos de KAVRA',
+    aboutTitle: 'Conçu pour les riads modernes, hôtels indépendants et resorts.',
+    pricingKicker: 'Offres Démo Transparentes',
+    pricingTitle: 'Des formules adaptées à chaque établissement.',
+    contactKicker: 'Rejoindre KAVRA',
+    contactTitle: 'Digitalisez l’accueil de votre établissement.',
+    submitInquiry: 'Envoyer la Demande',
+  },
+  ar: {
+    navPlatform: 'المنصة',
+    navDemo: 'تجربة النزيل',
+    navPricing: 'الأسعار',
+    navAbout: 'عن كافرا',
+    navContact: 'تواصل معنا',
+    navCta: 'بوابة الفندق',
+    kicker: 'ضيافة ذكية · تجربة نزلاء أفضل',
+    heroTitle: 'الطريقة الأذكى لتجربة الضيافة الفندقية.',
+    heroDesc:
+      'تمنح منصة KAVRA الفنادق والرياضات والمنتجعات دليلاً رقمياً عبر رمز QR، واتصالاً فورياً بالواي فاي، وقوائم طعام متعددة اللغات، ولوحة تحكم شاملة لإدارة الطلبات.',
+    ctaStart: 'ابدأ الآن',
+    ctaExplore: 'استكشف المنصة',
+    openLiveDemo: 'افتح تجربة الكونسيرج المباشرة',
+    proof1: 'انخفاض المكالمات الروتينية للاستقبال',
+    proof2: 'العربية (RTL) والفرنسية والإنجليزية',
+    proof3: 'وصول فوري عبر QR بدون تحميل تطبيق',
+    proof4: 'زيادة طلبات المطعم والسبا من الغرفة',
+    qrKicker: 'كونسيرج QR الفوري',
+    qrTitle: 'رمز QR دائم لكل فندق يتحدث تلقائياً من لوحة الإدارة.',
+    qrDesc:
+      'ضع بطاقات KAVRA داخل الغرف واللوبي. عند تعديل كلمة مرور الواي فاي أو قائمة المطعم أو مواعيد الإفطار، يبقى نفس الرمز يعمل فوراً دون إعادة طباعة.',
+    launchRoyal: 'تشغيل نموذج فندق القصر الملكي',
+    openAdmin: 'فتح لوحة إدارة الفندق',
+    aboutKicker: 'عن منصة KAVRA',
+    aboutTitle: 'مصممة خصيصاً للرياضات المغربية والفنادق العصرية والمنتجعات.',
+    pricingKicker: 'خطط الاشتراك التجريبية',
+    pricingTitle: 'باقات مرنة تناسب جميع أحجام الفنادق.',
+    contactKicker: 'انضم إلى KAVRA',
+    contactTitle: 'ارتقِ بتجربة ضيوف فندقك اليوم.',
+    submitInquiry: 'إرسال الطلب',
+  },
+};
+
+export function MarketingSite({
+  lang,
+  onChangeLang,
+  onOpenGuestDemo,
+  onOpenAuth,
+}: MarketingSiteProps) {
   const [plans, setPlans] = useState<PricingPlan[]>([]);
   const [qrUrl, setQrUrl] = useState<string>('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [phoneTab, setPhoneTab] = useState<'concierge' | 'wifi' | 'dining'>('concierge');
 
-  // Contact form state
   const [hotelName, setHotelName] = useState('');
   const [contactName, setContactName] = useState('');
   const [email, setEmail] = useState('');
@@ -39,6 +176,8 @@ export function MarketingSite({ onOpenGuestDemo, onOpenAuth }: MarketingSiteProp
   const [submittedOk, setSubmittedOk] = useState(false);
   const [formError, setFormError] = useState('');
 
+  const t = MARKETING_TEXT[lang];
+  const isRtl = lang === 'ar';
   const demoGuestUrl = getHotelGuestUrl('royal-palace');
 
   useEffect(() => {
@@ -103,7 +242,7 @@ export function MarketingSite({ onOpenGuestDemo, onOpenAuth }: MarketingSiteProp
   };
 
   return (
-    <div className="min-h-screen bg-white text-[#202027]">
+    <div dir={isRtl ? 'rtl' : 'ltr'} className="min-h-screen bg-white text-[#202027]">
       {/* 3-Zone Top Navigation Bar */}
       <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-[#ECE9F4]">
         <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between gap-8">
@@ -113,23 +252,23 @@ export function MarketingSite({ onOpenGuestDemo, onOpenAuth }: MarketingSiteProp
 
           <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-[#202027]/80">
             <a href="#platform" className="hover:text-[#7138D8] transition-colors whitespace-nowrap shrink-0">
-              Platform
+              {t.navPlatform}
             </a>
             <button
               type="button"
               onClick={() => onOpenGuestDemo('royal-palace')}
               className="hover:text-[#7138D8] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              Guest Demo
+              {t.navDemo}
             </button>
             <a href="#pricing" className="hover:text-[#7138D8] transition-colors whitespace-nowrap shrink-0">
-              Pricing
+              {t.navPricing}
             </a>
             <a href="#about" className="hover:text-[#7138D8] transition-colors whitespace-nowrap shrink-0">
-              About
+              {t.navAbout}
             </a>
             <a href="#contact" className="hover:text-[#7138D8] transition-colors whitespace-nowrap shrink-0">
-              Contact
+              {t.navContact}
             </a>
           </nav>
 
@@ -139,7 +278,7 @@ export function MarketingSite({ onOpenGuestDemo, onOpenAuth }: MarketingSiteProp
               onClick={() => onOpenAuth('hotel')}
               className="px-4 py-2 rounded-lg text-sm font-medium bg-[#101014] text-white hover:bg-[#7138D8] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              Hotel Portal
+              {t.navCta}
             </button>
           </div>
 
@@ -160,7 +299,7 @@ export function MarketingSite({ onOpenGuestDemo, onOpenAuth }: MarketingSiteProp
               onClick={() => setMobileMenuOpen(false)}
               className="block py-2.5 text-sm font-medium text-[#202027]"
             >
-              Platform
+              {t.navPlatform}
             </a>
             <button
               type="button"
@@ -168,30 +307,30 @@ export function MarketingSite({ onOpenGuestDemo, onOpenAuth }: MarketingSiteProp
                 setMobileMenuOpen(false);
                 onOpenGuestDemo('royal-palace');
               }}
-              className="block w-full text-left py-2.5 text-sm font-medium text-[#7138D8]"
+              className="block w-full text-start py-2.5 text-sm font-medium text-[#7138D8]"
             >
-              Live Guest Demo
+              {t.navDemo}
             </button>
             <a
               href="#pricing"
               onClick={() => setMobileMenuOpen(false)}
               className="block py-2.5 text-sm font-medium text-[#202027]"
             >
-              Pricing
+              {t.navPricing}
             </a>
             <a
               href="#about"
               onClick={() => setMobileMenuOpen(false)}
               className="block py-2.5 text-sm font-medium text-[#202027]"
             >
-              About
+              {t.navAbout}
             </a>
             <a
               href="#contact"
               onClick={() => setMobileMenuOpen(false)}
               className="block py-2.5 text-sm font-medium text-[#202027]"
             >
-              Contact
+              {t.navContact}
             </a>
             <button
               type="button"
@@ -201,7 +340,7 @@ export function MarketingSite({ onOpenGuestDemo, onOpenAuth }: MarketingSiteProp
               }}
               className="mt-2 w-full py-3 rounded-lg text-sm font-medium bg-[#101014] text-white"
             >
-              Hotel Portal
+              {t.navCta}
             </button>
           </div>
         )}
@@ -222,18 +361,32 @@ export function MarketingSite({ onOpenGuestDemo, onOpenAuth }: MarketingSiteProp
 
         <div className="relative max-w-7xl mx-auto px-6 py-16 lg:py-24 grid lg:grid-cols-12 gap-12 items-center">
           <div className="lg:col-span-7 space-y-6">
-            <p className="text-sm font-medium tracking-wide text-[#B99AFF]">
-              Smart Hospitality · Better Guest Experiences
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <p className="text-sm font-medium tracking-wide text-[#B99AFF]">{t.kicker}</p>
+              <div className="inline-flex items-center p-0.5 rounded-lg bg-white/10 border border-white/15">
+                {(['en', 'fr', 'ar'] as LanguageCode[]).map((code) => (
+                  <button
+                    key={code}
+                    type="button"
+                    onClick={() => onChangeLang(code)}
+                    className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                      lang === code ? 'bg-[#7138D8] text-white' : 'text-white/75 hover:text-white'
+                    }`}
+                  >
+                    {code.toUpperCase()}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             <h1
               className="font-semibold tracking-tight text-white leading-[1.08] max-w-2xl"
               style={{ fontSize: 'clamp(2.25rem, 4.2vw, 3.75rem)', textWrap: 'balance' }}
             >
-              The Smarter Way to Experience Hospitality.
+              {t.heroTitle}
             </h1>
             <p className="text-base sm:text-lg text-white/80 leading-relaxed max-w-xl">
-              KAVRA equips hotels, riads, guesthouses, and resorts with scannable in-room QR guides,
-              instant Wi-Fi connection, multilingual dining menus, and a unified operations dashboard.
+              {t.heroDesc}
             </p>
 
             <div className="flex flex-wrap items-center gap-4 pt-2">
@@ -242,14 +395,14 @@ export function MarketingSite({ onOpenGuestDemo, onOpenAuth }: MarketingSiteProp
                 onClick={() => onOpenAuth('register')}
                 className="inline-flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-semibold bg-[#7138D8] text-white hover:bg-[#5E2BC0] transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
-                Get Started
-                <ArrowRight className="w-4 h-4" />
+                {t.ctaStart}
+                <ArrowRight className={`w-4 h-4 ${isRtl ? 'rotate-180' : ''}`} />
               </button>
               <a
                 href="#platform"
                 className="inline-flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-semibold border border-white/25 text-white hover:bg-white/10 transition-colors whitespace-nowrap shrink-0"
               >
-                Explore Platform
+                {t.ctaExplore}
               </a>
             </div>
           </div>
@@ -274,7 +427,6 @@ export function MarketingSite({ onOpenGuestDemo, onOpenAuth }: MarketingSiteProp
                   </div>
                 </div>
 
-                {/* Segmented interactive preview switcher */}
                 <div className="p-3 border-b border-[#ECE9F4] bg-[#F7F6FA]">
                   <div className="grid grid-cols-3 gap-1 p-1 bg-white rounded-xl border border-[#ECE9F4]">
                     <button
@@ -384,7 +536,7 @@ export function MarketingSite({ onOpenGuestDemo, onOpenAuth }: MarketingSiteProp
                     onClick={() => onOpenGuestDemo('royal-palace')}
                     className="w-full py-2.5 rounded-xl text-xs font-semibold bg-[#101014] text-white hover:bg-[#7138D8] transition-colors cursor-pointer"
                   >
-                    Open Live Guest Concierge
+                    {t.openLiveDemo}
                   </button>
                 </div>
               </div>
@@ -398,19 +550,19 @@ export function MarketingSite({ onOpenGuestDemo, onOpenAuth }: MarketingSiteProp
         <div className="max-w-7xl mx-auto px-6 py-8 grid grid-cols-2 lg:grid-cols-4 gap-8">
           <div>
             <div className="text-2xl sm:text-3xl font-semibold text-[#101014] tabular-nums">-62%</div>
-            <div className="mt-1 text-sm text-[#202027]/70">Routine front-desk phone inquiries</div>
+            <div className="mt-1 text-sm text-[#202027]/70">{t.proof1}</div>
           </div>
           <div>
             <div className="text-2xl sm:text-3xl font-semibold text-[#101014] tabular-nums">3 Languages</div>
-            <div className="mt-1 text-sm text-[#202027]/70">English, French & Arabic with RTL</div>
+            <div className="mt-1 text-sm text-[#202027]/70">{t.proof2}</div>
           </div>
           <div>
             <div className="text-2xl sm:text-3xl font-semibold text-[#101014] tabular-nums">&lt; 3 sec</div>
-            <div className="mt-1 text-sm text-[#202027]/70">Instant QR guide with zero app install</div>
+            <div className="mt-1 text-sm text-[#202027]/70">{t.proof3}</div>
           </div>
           <div>
             <div className="text-2xl sm:text-3xl font-semibold text-[#101014] tabular-nums">+28%</div>
-            <div className="mt-1 text-sm text-[#202027]/70">Direct spa & in-room dining requests</div>
+            <div className="mt-1 text-sm text-[#202027]/70">{t.proof4}</div>
           </div>
         </div>
       </section>
@@ -420,33 +572,29 @@ export function MarketingSite({ onOpenGuestDemo, onOpenAuth }: MarketingSiteProp
         <div className="max-w-7xl mx-auto px-6">
           <div className="grid lg:grid-cols-12 gap-12 items-center mb-20">
             <div className="lg:col-span-6 space-y-5">
-              <p className="text-sm font-medium text-[#7138D8]">Instant QR Concierge</p>
+              <p className="text-sm font-medium text-[#7138D8]">{t.qrKicker}</p>
               <h2
                 className="text-3xl sm:text-4xl font-semibold tracking-tight text-[#101014] leading-tight"
                 style={{ textWrap: 'balance' }}
               >
-                One permanent QR code per property. Updated in real time from your desk.
+                {t.qrTitle}
               </h2>
-              <p className="text-[#202027]/75 leading-relaxed">
-                Place printed KAVRA plaques in suites, lobbies, or dining tables. Whenever you update
-                your Wi-Fi password, seasonal menu, or breakfast hours, your hotel QR code keeps
-                working without reprinting a single card.
-              </p>
+              <p className="text-[#202027]/75 leading-relaxed">{t.qrDesc}</p>
               <div className="pt-2 flex flex-wrap gap-3">
                 <button
                   type="button"
                   onClick={() => onOpenGuestDemo('royal-palace')}
                   className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold bg-[#7138D8] text-white hover:bg-[#5E2BC0] transition-colors cursor-pointer"
                 >
-                  Launch Royal Palace Demo
-                  <ArrowRight className="w-4 h-4" />
+                  {t.launchRoyal}
+                  <ArrowRight className={`w-4 h-4 ${isRtl ? 'rotate-180' : ''}`} />
                 </button>
                 <button
                   type="button"
                   onClick={() => onOpenAuth('hotel')}
                   className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold border border-[#E2DFEC] text-[#101014] hover:border-[#7138D8] hover:text-[#7138D8] transition-colors cursor-pointer"
                 >
-                  Open Hotel Admin
+                  {t.openAdmin}
                 </button>
               </div>
             </div>
@@ -465,7 +613,7 @@ export function MarketingSite({ onOpenGuestDemo, onOpenAuth }: MarketingSiteProp
                     <div className="w-44 h-44 bg-[#F7F6FA] rounded-xl" />
                   )}
                 </div>
-                <div className="space-y-3 text-center sm:text-left">
+                <div className="space-y-3 text-center sm:text-start">
                   <div className="text-xs font-medium text-[#7138D8]">
                     Live Scannable Demo · Marrakech
                   </div>
@@ -484,7 +632,6 @@ export function MarketingSite({ onOpenGuestDemo, onOpenAuth }: MarketingSiteProp
             </div>
           </div>
 
-          {/* Asymmetric Bento Grid of Platform Capabilities */}
           <div className="space-y-4 mb-10">
             <p className="text-sm font-medium text-[#7138D8]">Platform Architecture</p>
             <h2 className="text-3xl font-semibold tracking-tight text-[#101014] max-w-2xl">
@@ -574,9 +721,9 @@ export function MarketingSite({ onOpenGuestDemo, onOpenAuth }: MarketingSiteProp
             </div>
           </div>
           <div className="lg:col-span-6 space-y-5">
-            <p className="text-sm font-medium text-[#7138D8]">About KAVRA</p>
+            <p className="text-sm font-medium text-[#7138D8]">{t.aboutKicker}</p>
             <h2 className="text-3xl font-semibold tracking-tight text-[#101014]">
-              Crafted for modern riads, independent hotels, and luxury resorts.
+              {t.aboutTitle}
             </h2>
             <p className="text-[#202027]/75 leading-relaxed">
               Travelers shouldn’t have to download an app just to check breakfast hours, connect to
@@ -610,9 +757,9 @@ export function MarketingSite({ onOpenGuestDemo, onOpenAuth }: MarketingSiteProp
       <section id="pricing" className="py-20 lg:py-24 bg-white">
         <div className="max-w-7xl mx-auto px-6">
           <div className="max-w-2xl space-y-3 mb-12">
-            <p className="text-sm font-medium text-[#7138D8]">Transparent Demo Plans</p>
+            <p className="text-sm font-medium text-[#7138D8]">{t.pricingKicker}</p>
             <h2 className="text-3xl sm:text-4xl font-semibold tracking-tight text-[#101014]">
-              Flexible plans built for every property size.
+              {t.pricingTitle}
             </h2>
             <p className="text-sm text-[#202027]/70">
               Preview subscription tiers below. Plans can be customized live from the KAVRA Super
@@ -697,9 +844,9 @@ export function MarketingSite({ onOpenGuestDemo, onOpenAuth }: MarketingSiteProp
       <section id="contact" className="py-20 bg-[#F7F6FA] border-t border-[#ECE9F4]">
         <div className="max-w-7xl mx-auto px-6 grid lg:grid-cols-12 gap-12">
           <div className="lg:col-span-5 space-y-4">
-            <p className="text-sm font-medium text-[#7138D8]">Partner With KAVRA</p>
+            <p className="text-sm font-medium text-[#7138D8]">{t.contactKicker}</p>
             <h2 className="text-3xl font-semibold tracking-tight text-[#101014]">
-              Bring smart digital hospitality to your property.
+              {t.contactTitle}
             </h2>
             <p className="text-sm text-[#202027]/75 leading-relaxed">
               Submit your property details to request onboarding or create a new hotel workspace
@@ -845,7 +992,7 @@ export function MarketingSite({ onOpenGuestDemo, onOpenAuth }: MarketingSiteProp
                   disabled={submitting}
                   className="px-6 py-3 rounded-xl text-sm font-semibold bg-[#7138D8] text-white hover:bg-[#5E2BC0] disabled:opacity-50 transition-colors cursor-pointer"
                 >
-                  {submitting ? 'Submitting...' : 'Submit Inquiry'}
+                  {submitting ? '...' : t.submitInquiry}
                 </button>
               </div>
             </form>
@@ -869,14 +1016,14 @@ export function MarketingSite({ onOpenGuestDemo, onOpenAuth }: MarketingSiteProp
               onClick={() => onOpenGuestDemo('royal-palace')}
               className="hover:text-[#B99AFF] transition-colors cursor-pointer"
             >
-              Royal Palace Guest Demo
+              {t.navDemo}
             </button>
             <button
               type="button"
               onClick={() => onOpenAuth('hotel')}
               className="hover:text-[#B99AFF] transition-colors cursor-pointer"
             >
-              Hotel Admin Login
+              {t.navCta}
             </button>
             <button
               type="button"
@@ -885,6 +1032,20 @@ export function MarketingSite({ onOpenGuestDemo, onOpenAuth }: MarketingSiteProp
             >
               KAVRA Super Admin
             </button>
+            <div className="flex items-center gap-1.5 border-l border-white/15 pl-4">
+              {(['en', 'fr', 'ar'] as LanguageCode[]).map((code) => (
+                <button
+                  key={code}
+                  type="button"
+                  onClick={() => onChangeLang(code)}
+                  className={`px-2 py-1 rounded text-[11px] font-semibold cursor-pointer ${
+                    lang === code ? 'bg-[#7138D8] text-white' : 'text-white/60 hover:text-white'
+                  }`}
+                >
+                  {code.toUpperCase()}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
       </footer>

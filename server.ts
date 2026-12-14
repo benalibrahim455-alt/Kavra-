@@ -23,6 +23,7 @@ import type {
   GuestRequest,
   Hotel,
   HotelService,
+  LocalAttraction,
   LocalizedText,
   MenuItem,
   PlanName,
@@ -30,13 +31,19 @@ import type {
   RequestStatus,
   Room,
   SpecialOffer,
+  TransportationItem,
 } from './src/types/kavra.ts';
+
+const SAFE_DATA_IMAGE_RE = /^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/;
 
 function safeUrl(value: unknown): string {
   if (typeof value !== 'string') return '';
   const trimmed = value.trim();
   if (!trimmed) return '';
   if (trimmed.startsWith('/src/assets/')) return trimmed;
+  if (trimmed.length <= 1_800_000 && SAFE_DATA_IMAGE_RE.test(trimmed)) {
+    return trimmed;
+  }
   try {
     const parsed = new URL(trimmed);
     if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
@@ -86,7 +93,7 @@ const VALID_CATEGORIES: RequestCategory[] = [
 async function startServer() {
   const app = express();
   app.set('trust proxy', 1);
-  app.use(express.json({ limit: '1mb' }));
+  app.use(express.json({ limit: '4mb' }));
 
   // Initialize store on boot
   getStore();
@@ -850,6 +857,124 @@ async function startServer() {
     res.status(201).json({ category: cat });
   });
 
+  app.patch('/api/admin/hotels/:hotelId/menu-categories/:catId', requireHotelAdmin, (req: AuthenticatedRequest, res) => {
+    const store = getStore();
+    const cat = store.menuCategories.find(
+      (c) => c.id === req.params.catId && c.hotelId === req.params.hotelId,
+    );
+    if (!cat) {
+      res.status(404).json({ error: 'Category not found' });
+      return;
+    }
+    if (req.body?.name !== undefined) cat.name = cleanLocalized(req.body.name, cat.name.en);
+    persistStore();
+    res.json({ category: cat });
+  });
+
+  app.delete('/api/admin/hotels/:hotelId/menu-categories/:catId', requireHotelAdmin, (req: AuthenticatedRequest, res) => {
+    const store = getStore();
+    const idx = store.menuCategories.findIndex(
+      (c) => c.id === req.params.catId && c.hotelId === req.params.hotelId,
+    );
+    if (idx === -1) {
+      res.status(404).json({ error: 'Category not found' });
+      return;
+    }
+    store.menuCategories.splice(idx, 1);
+    persistStore();
+    res.json({ deleted: true });
+  });
+
+  // Transportation CRUD
+  app.post('/api/admin/hotels/:hotelId/transportation', requireHotelAdmin, (req: AuthenticatedRequest, res) => {
+    const store = getStore();
+    const hotelId = req.params.hotelId;
+    const title = cleanLocalized(req.body?.title);
+    const description = cleanLocalized(req.body?.description);
+    const type = ['taxi', 'airport_transfer', 'car_rental', 'shuttle'].includes(req.body?.type)
+      ? (req.body.type as TransportationItem['type'])
+      : 'taxi';
+    if (!title.en) {
+      res.status(400).json({ error: 'Transportation title is required.' });
+      return;
+    }
+    const item: TransportationItem = {
+      id: `tr_${crypto.randomUUID().slice(0, 8)}`,
+      hotelId,
+      type,
+      title,
+      description,
+      contactPhone: cleanStr(req.body?.contactPhone, 40),
+      whatsapp: cleanStr(req.body?.whatsapp, 40).replace(/[^0-9]/g, ''),
+      priceNote: cleanStr(req.body?.priceNote, 60),
+    };
+    store.transportation.push(item);
+    persistStore();
+    res.status(201).json({ item });
+  });
+
+  app.delete('/api/admin/hotels/:hotelId/transportation/:trId', requireHotelAdmin, (req: AuthenticatedRequest, res) => {
+    const store = getStore();
+    const idx = store.transportation.findIndex(
+      (t) => t.id === req.params.trId && t.hotelId === req.params.hotelId,
+    );
+    if (idx === -1) {
+      res.status(404).json({ error: 'Transportation item not found' });
+      return;
+    }
+    store.transportation.splice(idx, 1);
+    persistStore();
+    res.json({ deleted: true });
+  });
+
+  // Local Attractions CRUD
+  app.post('/api/admin/hotels/:hotelId/attractions', requireHotelAdmin, (req: AuthenticatedRequest, res) => {
+    const store = getStore();
+    const hotelId = req.params.hotelId;
+    const name = cleanStr(req.body?.name, 120);
+    const description = cleanLocalized(req.body?.description);
+    const category = ['attraction', 'restaurant', 'cafe', 'shopping', 'activity'].includes(
+      req.body?.category,
+    )
+      ? (req.body.category as LocalAttraction['category'])
+      : 'attraction';
+    if (!name) {
+      res.status(400).json({ error: 'Place name is required.' });
+      return;
+    }
+    const attraction: LocalAttraction = {
+      id: `attr_${crypto.randomUUID().slice(0, 8)}`,
+      hotelId,
+      category,
+      name,
+      description,
+      distance: cleanStr(req.body?.distance, 60) || '10 min drive',
+      mapUrl:
+        safeUrl(req.body?.mapUrl) ||
+        `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(name)}`,
+      imageUrl:
+        safeUrl(req.body?.imageUrl) ||
+        '/src/assets/images/marrakech_medina_sunset_1797177953187.jpg',
+    };
+    store.attractions.push(attraction);
+    persistStore();
+    res.status(201).json({ attraction });
+  });
+
+  app.delete('/api/admin/hotels/:hotelId/attractions/:attrId', requireHotelAdmin, (req: AuthenticatedRequest, res) => {
+    const store = getStore();
+    const idx = store.attractions.findIndex(
+      (a) => a.id === req.params.attrId && a.hotelId === req.params.hotelId,
+    );
+    if (idx === -1) {
+      res.status(404).json({ error: 'Place not found' });
+      return;
+    }
+    store.attractions.splice(idx, 1);
+    persistStore();
+    res.json({ deleted: true });
+  });
+
   app.post('/api/admin/hotels/:hotelId/menu-items', requireHotelAdmin, (req: AuthenticatedRequest, res) => {
     const store = getStore();
     const hotelId = req.params.hotelId;
@@ -1207,6 +1332,10 @@ async function startServer() {
   const isProd = process.env.NODE_ENV === 'production';
   const distPath = path.resolve(process.cwd(), 'dist');
 
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found' });
+  });
+
   if (!isProd) {
     const vite = await createViteServer({
       server: { middlewareMode: true },
@@ -1216,15 +1345,10 @@ async function startServer() {
   } else {
     app.use(express.static(distPath));
     app.use('/src/assets', express.static(path.join(distPath, 'src/assets')));
-    app.get('*', (_req, res) => {
+    app.get(/^(?!\/api).*/, (_req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }
-
-  // Fallback for unexpected API errors
-  app.use('/api', (_req, res) => {
-    res.status(404).json({ error: 'API endpoint not found' });
-  });
 
   const port = Number(process.env.PORT) || 3000;
   app.listen(port, '0.0.0.0', () => {

@@ -1,30 +1,35 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
   BedDouble,
   Bell,
   Building2,
+  Compass,
   ExternalLink,
   LayoutDashboard,
   LogOut,
   Menu,
+  Pencil,
   Plus,
   QrCode,
   Search,
   Sparkles,
   Star,
   Trash2,
+  Upload,
   UtensilsCrossed,
   Wifi,
   X,
 } from 'lucide-react';
 import { KavraLogo } from './KavraLogo.tsx';
 import { QrCodeView } from './QrCodeView.tsx';
+import { readAndCompressImage } from '../lib/imageUpload.ts';
 import { buildWifiQrPayload, getHotelGuestUrl } from '../lib/qr.ts';
 import type {
   GuestFeedback,
   GuestRequest,
   Hotel,
   HotelService,
+  LocalAttraction,
   MenuCategory,
   MenuItem,
   RequestStatus,
@@ -32,6 +37,7 @@ import type {
   RoomStatus,
   SafeUser,
   SpecialOffer,
+  TransportationItem,
   WifiSettings,
 } from '../types/kavra.ts';
 
@@ -49,6 +55,8 @@ interface WorkspacePayload {
   services: HotelService[];
   menuCategories: MenuCategory[];
   menuItems: MenuItem[];
+  transportation: TransportationItem[];
+  attractions: LocalAttraction[];
   offers: SpecialOffer[];
   requests: GuestRequest[];
   feedback: GuestFeedback[];
@@ -64,6 +72,7 @@ type AdminTab =
   | 'services'
   | 'restaurant'
   | 'offers'
+  | 'local'
   | 'feedback';
 
 const COVER_PRESETS = [
@@ -79,6 +88,12 @@ const COVER_PRESETS = [
     label: 'Spa Hammam Sanctuary',
     url: '/src/assets/images/spa_hammam_sanctuary_1797177953269.jpg',
   },
+];
+
+const FOOD_PRESETS = [
+  { label: 'Tagine & Mains', url: '/src/assets/images/cuisine_tagine_gourmet_1797177953252.jpg' },
+  { label: 'Mint Tea & Pastry', url: '/src/assets/images/cuisine_mint_tea_pastry_1797177953267.jpg' },
+  { label: 'Spa & Wellness', url: '/src/assets/images/spa_hammam_sanctuary_1797177953269.jpg' },
 ];
 
 export function HotelAdminDashboard({
@@ -113,33 +128,53 @@ export function HotelAdminDashboard({
   const [infoForm, setInfoForm] = useState<Hotel | null>(null);
   const [newFacility, setNewFacility] = useState('');
 
-  // Rooms form & selected room QR
+  // Rooms form & inline edit
   const [newRoomNum, setNewRoomNum] = useState('');
   const [newRoomFloor, setNewRoomFloor] = useState('1st Floor');
   const [newRoomType, setNewRoomType] = useState('Deluxe Suite');
+  const [editingRoom, setEditingRoom] = useState<Room | null>(null);
   const [selectedQrRoom, setSelectedQrRoom] = useState<string>('');
   const [confirmDeleteRoomId, setConfirmDeleteRoomId] = useState<string | null>(null);
 
-  // Services form
+  // Services form & inline edit
   const [newSvcTitle, setNewSvcTitle] = useState('');
   const [newSvcDesc, setNewSvcDesc] = useState('');
+  const [editingService, setEditingService] = useState<HotelService | null>(null);
 
-  // Restaurant form
+  // Restaurant form & inline edit
+  const [newCatName, setNewCatName] = useState('');
   const [newItemName, setNewItemName] = useState('');
   const [newItemDesc, setNewItemDesc] = useState('');
   const [newItemPrice, setNewItemPrice] = useState('150');
   const [newItemCat, setNewItemCat] = useState('');
-  const [newItemImage, setNewItemImage] = useState(
-    '/src/assets/images/cuisine_tagine_gourmet_1797177953252.jpg',
-  );
+  const [newItemImage, setNewItemImage] = useState(FOOD_PRESETS[0].url);
+  const [editingMenuItem, setEditingMenuItem] = useState<MenuItem | null>(null);
   const [confirmDeleteItemId, setConfirmDeleteItemId] = useState<string | null>(null);
 
-  // Offers form
+  // Offers form & inline edit
   const [newOfferTitle, setNewOfferTitle] = useState('');
   const [newOfferDesc, setNewOfferDesc] = useState('');
   const [newOfferPrice, setNewOfferPrice] = useState('650 MAD');
   const [newOfferValid, setNewOfferValid] = useState('2027-06-30');
+  const [newOfferImage, setNewOfferImage] = useState(
+    '/src/assets/images/spa_hammam_sanctuary_1797177953269.jpg',
+  );
+  const [editingOffer, setEditingOffer] = useState<SpecialOffer | null>(null);
   const [confirmDeleteOfferId, setConfirmDeleteOfferId] = useState<string | null>(null);
+
+  // Transportation & Local Area
+  const [newTrType, setNewTrType] = useState<TransportationItem['type']>('taxi');
+  const [newTrTitle, setNewTrTitle] = useState('');
+  const [newTrPhone, setNewTrPhone] = useState('');
+  const [newTrWhatsapp, setNewTrWhatsapp] = useState('');
+  const [newTrPrice, setNewTrPrice] = useState('');
+  const [newTrDesc, setNewTrDesc] = useState('');
+
+  const [newPlaceCat, setNewPlaceCat] = useState<LocalAttraction['category']>('attraction');
+  const [newPlaceName, setNewPlaceName] = useState('');
+  const [newPlaceDist, setNewPlaceDist] = useState('10 min drive');
+  const [newPlaceMap, setNewPlaceMap] = useState('');
+  const [newPlaceDesc, setNewPlaceDesc] = useState('');
 
   const authHeaders = useCallback(
     () => ({
@@ -177,24 +212,23 @@ export function HotelAdminDashboard({
       if (json.hotel) {
         setInfoForm(json.hotel);
       }
-      if (json.rooms?.length && !selectedQrRoom) {
-        setSelectedQrRoom(json.rooms[0].number);
+      if (json.rooms?.length) {
+        setSelectedQrRoom((prev) => prev || json.rooms[0].number);
       }
-      if (json.menuCategories?.length && !newItemCat) {
-        setNewItemCat(json.menuCategories[0].id);
+      if (json.menuCategories?.length) {
+        setNewItemCat((prev) => prev || json.menuCategories[0].id);
       }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to load workspace');
     } finally {
       setLoading(false);
     }
-  }, [hotelId, token, selectedQrRoom, newItemCat]);
+  }, [hotelId, token]);
 
   useEffect(() => {
     loadWorkspace();
   }, [loadWorkspace]);
 
-  // Real-time SSE subscription for live guest requests & feedback
   useEffect(() => {
     const sse = new EventSource(
       `/api/admin/hotels/${hotelId}/events?token=${encodeURIComponent(token)}`,
@@ -207,7 +241,7 @@ export function HotelAdminDashboard({
           prev ? { ...prev, requests: [created, ...prev.requests] } : prev,
         );
       } catch {
-        // ignore parse error
+        // ignore
       }
     });
     sse.addEventListener('request_updated', (ev) => {
@@ -277,7 +311,23 @@ export function HotelAdminDashboard({
     [wifiSsid, wifiPass, wifiEnc, wifiHidden],
   );
 
-  // Handlers
+  const handleFileUpload = async (
+    e: ChangeEvent<HTMLInputElement>,
+    onResult: (dataUrl: string) => void,
+    maxDim = 1000,
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const compressed = await readAndCompressImage(file, maxDim);
+      onResult(compressed);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Image upload failed');
+    }
+    e.target.value = '';
+  };
+
+  // Request status
   const handleUpdateRequestStatus = async (requestId: string, status: RequestStatus) => {
     try {
       const res = await fetch(`/api/admin/hotels/${hotelId}/requests/${requestId}`, {
@@ -301,6 +351,7 @@ export function HotelAdminDashboard({
     }
   };
 
+  // Wi-Fi
   const handleSaveWifi = async (e: FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
@@ -325,6 +376,7 @@ export function HotelAdminDashboard({
     }
   };
 
+  // Hotel info
   const handleSaveInfo = async (e: FormEvent) => {
     e.preventDefault();
     if (!infoForm) return;
@@ -345,6 +397,7 @@ export function HotelAdminDashboard({
     }
   };
 
+  // Rooms
   const handleAddRoom = async (e: FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
@@ -365,6 +418,34 @@ export function HotelAdminDashboard({
       flashNotice(`Room ${json.room.number} added.`);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Add room failed');
+    }
+  };
+
+  const handleSaveEditRoom = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!editingRoom) return;
+    try {
+      const res = await fetch(`/api/admin/hotels/${hotelId}/rooms/${editingRoom.id}`, {
+        method: 'PATCH',
+        headers: authHeaders(),
+        body: JSON.stringify({
+          number: editingRoom.number,
+          floor: editingRoom.floor,
+          type: editingRoom.type,
+          status: editingRoom.status,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Update failed');
+      setWorkspace((prev) =>
+        prev
+          ? { ...prev, rooms: prev.rooms.map((r) => (r.id === editingRoom.id ? json.room : r)) }
+          : prev,
+      );
+      setEditingRoom(null);
+      flashNotice(`Room ${json.room.number} updated.`);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Update failed');
     }
   };
 
@@ -406,6 +487,7 @@ export function HotelAdminDashboard({
     }
   };
 
+  // Services
   const handleToggleService = async (svc: HotelService) => {
     try {
       const res = await fetch(`/api/admin/hotels/${hotelId}/services/${svc.id}`, {
@@ -429,6 +511,38 @@ export function HotelAdminDashboard({
     }
   };
 
+  const handleSaveEditService = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!editingService) return;
+    try {
+      const res = await fetch(`/api/admin/hotels/${hotelId}/services/${editingService.id}`, {
+        method: 'PATCH',
+        headers: authHeaders(),
+        body: JSON.stringify({
+          title: editingService.title,
+          description: editingService.description,
+          imageUrl: editingService.imageUrl,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Could not update service');
+      setWorkspace((prev) =>
+        prev
+          ? {
+              ...prev,
+              services: prev.services.map((s) =>
+                s.id === editingService.id ? json.service : s,
+              ),
+            }
+          : prev,
+      );
+      setEditingService(null);
+      flashNotice('Service updated.');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Update failed');
+    }
+  };
+
   const handleAddService = async (e: FormEvent) => {
     e.preventDefault();
     if (!newSvcTitle.trim()) return;
@@ -448,6 +562,51 @@ export function HotelAdminDashboard({
       flashNotice('Service added.');
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed');
+    }
+  };
+
+  // Menu Categories & Items
+  const handleAddCategory = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!newCatName.trim()) return;
+    try {
+      const res = await fetch(`/api/admin/hotels/${hotelId}/menu-categories`, {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({ name: newCatName }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Could not add category');
+      setWorkspace((prev) =>
+        prev ? { ...prev, menuCategories: [...prev.menuCategories, json.category] } : prev,
+      );
+      setNewCatName('');
+      setNewItemCat((prev) => prev || json.category.id);
+      flashNotice('Menu category added.');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed');
+    }
+  };
+
+  const handleDeleteCategory = async (catId: string) => {
+    try {
+      const res = await fetch(`/api/admin/hotels/${hotelId}/menu-categories/${catId}`, {
+        method: 'DELETE',
+        headers: authHeaders(),
+      });
+      if (res.ok) {
+        setWorkspace((prev) =>
+          prev
+            ? {
+                ...prev,
+                menuCategories: prev.menuCategories.filter((c) => c.id !== catId),
+              }
+            : prev,
+        );
+        flashNotice('Category removed.');
+      }
+    } catch {
+      // ignore
     }
   };
 
@@ -476,6 +635,40 @@ export function HotelAdminDashboard({
       flashNotice('Dish added to digital menu.');
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed');
+    }
+  };
+
+  const handleSaveEditMenuItem = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!editingMenuItem) return;
+    try {
+      const res = await fetch(`/api/admin/hotels/${hotelId}/menu-items/${editingMenuItem.id}`, {
+        method: 'PATCH',
+        headers: authHeaders(),
+        body: JSON.stringify({
+          name: editingMenuItem.name,
+          description: editingMenuItem.description,
+          price: editingMenuItem.price,
+          categoryId: editingMenuItem.categoryId,
+          imageUrl: editingMenuItem.imageUrl,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Could not update item');
+      setWorkspace((prev) =>
+        prev
+          ? {
+              ...prev,
+              menuItems: prev.menuItems.map((m) =>
+                m.id === editingMenuItem.id ? json.item : m,
+              ),
+            }
+          : prev,
+      );
+      setEditingMenuItem(null);
+      flashNotice('Menu item updated.');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Update failed');
     }
   };
 
@@ -519,6 +712,7 @@ export function HotelAdminDashboard({
     }
   };
 
+  // Offers
   const handleAddOffer = async (e: FormEvent) => {
     e.preventDefault();
     try {
@@ -530,6 +724,7 @@ export function HotelAdminDashboard({
           description: newOfferDesc,
           priceLabel: newOfferPrice,
           validUntil: newOfferValid,
+          imageUrl: newOfferImage,
         }),
       });
       const json = await res.json();
@@ -540,6 +735,38 @@ export function HotelAdminDashboard({
       flashNotice('Special offer published.');
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed');
+    }
+  };
+
+  const handleSaveEditOffer = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!editingOffer) return;
+    try {
+      const res = await fetch(`/api/admin/hotels/${hotelId}/offers/${editingOffer.id}`, {
+        method: 'PATCH',
+        headers: authHeaders(),
+        body: JSON.stringify({
+          title: editingOffer.title,
+          description: editingOffer.description,
+          priceLabel: editingOffer.priceLabel,
+          validUntil: editingOffer.validUntil,
+          imageUrl: editingOffer.imageUrl,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Could not update offer');
+      setWorkspace((prev) =>
+        prev
+          ? {
+              ...prev,
+              offers: prev.offers.map((o) => (o.id === editingOffer.id ? json.offer : o)),
+            }
+          : prev,
+      );
+      setEditingOffer(null);
+      flashNotice('Special offer updated.');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Update failed');
     }
   };
 
@@ -580,6 +807,92 @@ export function HotelAdminDashboard({
     }
   };
 
+  // Transportation & Attractions
+  const handleAddTransport = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!newTrTitle.trim()) return;
+    try {
+      const res = await fetch(`/api/admin/hotels/${hotelId}/transportation`, {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({
+          type: newTrType,
+          title: newTrTitle,
+          description: newTrDesc,
+          contactPhone: newTrPhone,
+          whatsapp: newTrWhatsapp,
+          priceNote: newTrPrice,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Could not add transport');
+      setWorkspace((prev) =>
+        prev ? { ...prev, transportation: [...prev.transportation, json.item] } : prev,
+      );
+      setNewTrTitle('');
+      setNewTrDesc('');
+      setNewTrPhone('');
+      setNewTrWhatsapp('');
+      setNewTrPrice('');
+      flashNotice('Transportation contact added.');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed');
+    }
+  };
+
+  const handleDeleteTransport = async (trId: string) => {
+    const res = await fetch(`/api/admin/hotels/${hotelId}/transportation/${trId}`, {
+      method: 'DELETE',
+      headers: authHeaders(),
+    });
+    if (res.ok) {
+      setWorkspace((prev) =>
+        prev ? { ...prev, transportation: prev.transportation.filter((t) => t.id !== trId) } : prev,
+      );
+    }
+  };
+
+  const handleAddAttraction = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!newPlaceName.trim()) return;
+    try {
+      const res = await fetch(`/api/admin/hotels/${hotelId}/attractions`, {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({
+          category: newPlaceCat,
+          name: newPlaceName,
+          distance: newPlaceDist,
+          mapUrl: newPlaceMap,
+          description: newPlaceDesc,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Could not add place');
+      setWorkspace((prev) =>
+        prev ? { ...prev, attractions: [...prev.attractions, json.attraction] } : prev,
+      );
+      setNewPlaceName('');
+      setNewPlaceMap('');
+      setNewPlaceDesc('');
+      flashNotice('Local recommendation added.');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed');
+    }
+  };
+
+  const handleDeleteAttraction = async (attrId: string) => {
+    const res = await fetch(`/api/admin/hotels/${hotelId}/attractions/${attrId}`, {
+      method: 'DELETE',
+      headers: authHeaders(),
+    });
+    if (res.ok) {
+      setWorkspace((prev) =>
+        prev ? { ...prev, attractions: prev.attractions.filter((a) => a.id !== attrId) } : prev,
+      );
+    }
+  };
+
   const navItems: Array<{ id: AdminTab; label: string; icon: typeof LayoutDashboard; count?: number }> = [
     { id: 'overview', label: 'Overview', icon: LayoutDashboard },
     { id: 'requests', label: 'Guest Requests', icon: Bell, count: requestStats.newCount },
@@ -590,6 +903,7 @@ export function HotelAdminDashboard({
     { id: 'services', label: 'Services', icon: Sparkles },
     { id: 'restaurant', label: 'Restaurant Menu', icon: UtensilsCrossed },
     { id: 'offers', label: 'Special Offers', icon: Sparkles },
+    { id: 'local', label: 'Transport & Local Area', icon: Compass },
     { id: 'feedback', label: 'Guest Feedback', icon: Star },
   ];
 
@@ -707,7 +1021,6 @@ export function HotelAdminDashboard({
 
       {/* Main Content */}
       <div className="flex-1 min-w-0 flex flex-col">
-        {/* Top Bar */}
         <header className="no-print sticky top-0 z-30 h-16 bg-white border-b border-[#ECE9F4] px-4 sm:px-6 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <button
@@ -971,9 +1284,7 @@ export function HotelAdminDashboard({
                 className="no-print lg:col-span-7 rounded-2xl bg-white border border-[#E7E4F0] p-6 space-y-4"
               >
                 <div className="space-y-1">
-                  <h2 className="text-lg font-semibold text-[#101014]">
-                    Hotel Wi-Fi Credentials
-                  </h2>
+                  <h2 className="text-lg font-semibold text-[#101014]">Hotel Wi-Fi Credentials</h2>
                   <p className="text-xs text-[#202027]/65">
                     Updating your SSID or password automatically regenerates the Wi-Fi auto-connect
                     QR code while keeping your main KAVRA hotel QR code unchanged.
@@ -1014,9 +1325,7 @@ export function HotelAdminDashboard({
                     </label>
                     <select
                       value={wifiEnc}
-                      onChange={(e) =>
-                        setWifiEnc(e.target.value as 'WPA' | 'WEP' | 'nopass')
-                      }
+                      onChange={(e) => setWifiEnc(e.target.value as 'WPA' | 'WEP' | 'nopass')}
                       className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2DFEC] text-sm bg-white"
                     >
                       <option value="WPA">WPA / WPA2 / WPA3</option>
@@ -1099,7 +1408,7 @@ export function HotelAdminDashboard({
           {activeTab === 'qr' && (
             <div className="grid md:grid-cols-3 gap-6">
               <div className="rounded-2xl bg-white border border-[#E7E4F0] p-6 flex flex-col items-center text-center">
-                <div className="text-xs font-semibold text-[#7138D8] mb-3">
+                <div className="text-xs font-semibold text-[#7138D8] mb-3 no-print">
                   Permanent Main Hotel QR
                 </div>
                 <QrCodeView
@@ -1109,30 +1418,30 @@ export function HotelAdminDashboard({
                   filename={`${hotel.slug}-main-qr`}
                   size={200}
                 />
-                <p className="mt-4 text-xs text-[#202027]/65 leading-relaxed">
+                <p className="mt-4 text-xs text-[#202027]/65 leading-relaxed no-print">
                   Place in reception, keycard sleeves, and lobby signage. Never changes when you
                   edit hotel details.
                 </p>
               </div>
 
               <div className="rounded-2xl bg-white border border-[#E7E4F0] p-6 flex flex-col items-center text-center">
-                <div className="text-xs font-semibold text-[#7138D8] mb-3">
+                <div className="text-xs font-semibold text-[#7138D8] mb-3 no-print">
                   Wi-Fi Auto-Connect QR
                 </div>
                 <QrCodeView
                   value={liveWifiQrPayload}
-                  title={wifiSsid}
+                  title={`Wi-Fi: ${wifiSsid}`}
                   subtitle={wifiEnc === 'nopass' ? 'Open Network' : `Key: ${wifiPass}`}
                   filename={`${hotel.slug}-wifi-qr`}
                   size={200}
                 />
-                <p className="mt-4 text-xs text-[#202027]/65 leading-relaxed">
+                <p className="mt-4 text-xs text-[#202027]/65 leading-relaxed no-print">
                   Automatically updates whenever you change your Wi-Fi network credentials.
                 </p>
               </div>
 
               <div className="rounded-2xl bg-white border border-[#E7E4F0] p-6 flex flex-col items-center text-center">
-                <div className="text-xs font-semibold text-[#7138D8] mb-3">
+                <div className="text-xs font-semibold text-[#7138D8] mb-3 no-print">
                   Individual Room QR
                 </div>
                 <div className="w-full mb-3 no-print">
@@ -1200,15 +1509,39 @@ export function HotelAdminDashboard({
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-[#202027]/75 mb-1">
-                    Logo Initials (Monogram)
+                    Logo Monogram / Upload Logo
                   </label>
-                  <input
-                    type="text"
-                    maxLength={4}
-                    value={infoForm.logoText}
-                    onChange={(e) => setInfoForm({ ...infoForm, logoText: e.target.value })}
-                    className="w-full px-3.5 py-2 rounded-xl border border-[#E2DFEC] text-sm font-mono"
-                  />
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      maxLength={4}
+                      value={infoForm.logoText}
+                      onChange={(e) => setInfoForm({ ...infoForm, logoText: e.target.value })}
+                      className="w-20 px-3 py-2 rounded-xl border border-[#E2DFEC] text-sm font-mono"
+                    />
+                    <label className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-[#E2DFEC] text-xs font-medium hover:border-[#7138D8] cursor-pointer">
+                      <Upload className="w-3.5 h-3.5" />
+                      Upload Logo
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) =>
+                          handleFileUpload(e, (url) => setInfoForm({ ...infoForm, logoImage: url }), 400)
+                        }
+                      />
+                    </label>
+                    {infoForm.logoImage && (
+                      <button
+                        type="button"
+                        onClick={() => setInfoForm({ ...infoForm, logoImage: '' })}
+                        className="p-2 text-xs text-red-600 cursor-pointer"
+                        title="Remove uploaded logo"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
                 </div>
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-medium text-[#202027]/75 mb-1">
@@ -1223,19 +1556,40 @@ export function HotelAdminDashboard({
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-[#202027]/75 mb-1">
-                    Cover Image Preset / URL
+                    Cover Image (Preset or Upload)
                   </label>
-                  <select
-                    value={infoForm.coverImage}
-                    onChange={(e) => setInfoForm({ ...infoForm, coverImage: e.target.value })}
-                    className="w-full px-3.5 py-2 rounded-xl border border-[#E2DFEC] text-sm bg-white"
-                  >
-                    {COVER_PRESETS.map((p) => (
-                      <option key={p.url} value={p.url}>
-                        {p.label}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="flex items-center gap-2">
+                    <select
+                      value={
+                        COVER_PRESETS.some((p) => p.url === infoForm.coverImage)
+                          ? infoForm.coverImage
+                          : ''
+                      }
+                      onChange={(e) =>
+                        e.target.value && setInfoForm({ ...infoForm, coverImage: e.target.value })
+                      }
+                      className="flex-1 px-3 py-2 rounded-xl border border-[#E2DFEC] text-xs bg-white"
+                    >
+                      <option value="">Custom Uploaded Image</option>
+                      {COVER_PRESETS.map((p) => (
+                        <option key={p.url} value={p.url}>
+                          {p.label}
+                        </option>
+                      ))}
+                    </select>
+                    <label className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-[#E2DFEC] text-xs font-medium hover:border-[#7138D8] cursor-pointer whitespace-nowrap">
+                      <Upload className="w-3.5 h-3.5" />
+                      Upload
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) =>
+                          handleFileUpload(e, (url) => setInfoForm({ ...infoForm, coverImage: url }), 1400)
+                        }
+                      />
+                    </label>
+                  </div>
                 </div>
               </div>
 
@@ -1333,10 +1687,62 @@ export function HotelAdminDashboard({
               <div className="grid md:grid-cols-3 gap-4 pt-2 border-t border-[#ECE9F4]">
                 <div>
                   <label className="block text-xs font-medium text-[#202027]/75 mb-1">
-                    Welcome Message (EN)
+                    Hotel Description (EN)
                   </label>
                   <textarea
                     rows={3}
+                    value={infoForm.description.en}
+                    onChange={(e) =>
+                      setInfoForm({
+                        ...infoForm,
+                        description: { ...infoForm.description, en: e.target.value },
+                      })
+                    }
+                    className="w-full px-3.5 py-2 rounded-xl border border-[#E2DFEC] text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#202027]/75 mb-1">
+                    Hotel Description (FR)
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={infoForm.description.fr}
+                    onChange={(e) =>
+                      setInfoForm({
+                        ...infoForm,
+                        description: { ...infoForm.description, fr: e.target.value },
+                      })
+                    }
+                    className="w-full px-3.5 py-2 rounded-xl border border-[#E2DFEC] text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#202027]/75 mb-1">
+                    Hotel Description (AR)
+                  </label>
+                  <textarea
+                    rows={3}
+                    dir="rtl"
+                    value={infoForm.description.ar}
+                    onChange={(e) =>
+                      setInfoForm({
+                        ...infoForm,
+                        description: { ...infoForm.description, ar: e.target.value },
+                      })
+                    }
+                    className="w-full px-3.5 py-2 rounded-xl border border-[#E2DFEC] text-sm"
+                  />
+                </div>
+              </div>
+
+              <div className="grid md:grid-cols-3 gap-4 pt-2 border-t border-[#ECE9F4]">
+                <div>
+                  <label className="block text-xs font-medium text-[#202027]/75 mb-1">
+                    Welcome Message (EN)
+                  </label>
+                  <textarea
+                    rows={2}
                     value={infoForm.welcomeMessage.en}
                     onChange={(e) =>
                       setInfoForm({
@@ -1352,7 +1758,7 @@ export function HotelAdminDashboard({
                     Welcome Message (FR)
                   </label>
                   <textarea
-                    rows={3}
+                    rows={2}
                     value={infoForm.welcomeMessage.fr}
                     onChange={(e) =>
                       setInfoForm({
@@ -1368,7 +1774,7 @@ export function HotelAdminDashboard({
                     Welcome Message (AR)
                   </label>
                   <textarea
-                    rows={3}
+                    rows={2}
                     dir="rtl"
                     value={infoForm.welcomeMessage.ar}
                     onChange={(e) =>
@@ -1482,6 +1888,63 @@ export function HotelAdminDashboard({
                 </button>
               </form>
 
+              {editingRoom && (
+                <form
+                  onSubmit={handleSaveEditRoom}
+                  className="rounded-2xl bg-[#F7F6FA] border border-[#7138D8]/40 p-5 grid sm:grid-cols-4 gap-3 items-end"
+                >
+                  <div>
+                    <label className="block text-xs font-medium mb-1">Edit Number</label>
+                    <input
+                      type="text"
+                      required
+                      value={editingRoom.number}
+                      onChange={(e) =>
+                        setEditingRoom({ ...editingRoom, number: e.target.value })
+                      }
+                      className="w-full px-3 py-2 rounded-xl bg-white border border-[#E2DFEC] font-mono text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium mb-1">Floor</label>
+                    <input
+                      type="text"
+                      value={editingRoom.floor}
+                      onChange={(e) =>
+                        setEditingRoom({ ...editingRoom, floor: e.target.value })
+                      }
+                      className="w-full px-3 py-2 rounded-xl bg-white border border-[#E2DFEC] text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium mb-1">Type</label>
+                    <input
+                      type="text"
+                      value={editingRoom.type}
+                      onChange={(e) =>
+                        setEditingRoom({ ...editingRoom, type: e.target.value })
+                      }
+                      className="w-full px-3 py-2 rounded-xl bg-white border border-[#E2DFEC] text-sm"
+                    />
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="submit"
+                      className="flex-1 py-2 px-3 rounded-xl text-xs font-semibold bg-[#101014] text-white cursor-pointer"
+                    >
+                      Save
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditingRoom(null)}
+                      className="py-2 px-3 rounded-xl text-xs border border-[#E2DFEC] bg-white cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </form>
+              )}
+
               <div className="rounded-2xl bg-white border border-[#E7E4F0] overflow-x-auto">
                 <table className="w-full text-left border-collapse text-sm">
                   <thead>
@@ -1515,6 +1978,14 @@ export function HotelAdminDashboard({
                           </select>
                         </td>
                         <td className="py-3 px-5 text-right space-x-2 whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => setEditingRoom(room)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-[#E2DFEC] hover:border-[#7138D8] cursor-pointer"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                            Edit
+                          </button>
                           <button
                             type="button"
                             onClick={() => {
@@ -1603,6 +2074,127 @@ export function HotelAdminDashboard({
                 </button>
               </form>
 
+              {editingService && (
+                <form
+                  onSubmit={handleSaveEditService}
+                  className="rounded-2xl bg-[#F7F6FA] border border-[#7138D8]/40 p-5 space-y-3"
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="text-sm font-semibold">Edit Service Card</div>
+                    <button
+                      type="button"
+                      onClick={() => setEditingService(null)}
+                      className="text-xs text-[#202027]/60 cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                  <div className="grid sm:grid-cols-3 gap-3">
+                    <input
+                      type="text"
+                      required
+                      value={editingService.title.en}
+                      onChange={(e) =>
+                        setEditingService({
+                          ...editingService,
+                          title: { ...editingService.title, en: e.target.value },
+                        })
+                      }
+                      placeholder="Title (EN)"
+                      className="px-3 py-2 rounded-xl bg-white border border-[#E2DFEC] text-sm"
+                    />
+                    <input
+                      type="text"
+                      value={editingService.title.fr}
+                      onChange={(e) =>
+                        setEditingService({
+                          ...editingService,
+                          title: { ...editingService.title, fr: e.target.value },
+                        })
+                      }
+                      placeholder="Title (FR)"
+                      className="px-3 py-2 rounded-xl bg-white border border-[#E2DFEC] text-sm"
+                    />
+                    <input
+                      type="text"
+                      dir="rtl"
+                      value={editingService.title.ar}
+                      onChange={(e) =>
+                        setEditingService({
+                          ...editingService,
+                          title: { ...editingService.title, ar: e.target.value },
+                        })
+                      }
+                      placeholder="Title (AR)"
+                      className="px-3 py-2 rounded-xl bg-white border border-[#E2DFEC] text-sm"
+                    />
+                  </div>
+                  <div className="grid sm:grid-cols-3 gap-3">
+                    <input
+                      type="text"
+                      value={editingService.description.en}
+                      onChange={(e) =>
+                        setEditingService({
+                          ...editingService,
+                          description: { ...editingService.description, en: e.target.value },
+                        })
+                      }
+                      placeholder="Description (EN)"
+                      className="px-3 py-2 rounded-xl bg-white border border-[#E2DFEC] text-sm"
+                    />
+                    <input
+                      type="text"
+                      value={editingService.description.fr}
+                      onChange={(e) =>
+                        setEditingService({
+                          ...editingService,
+                          description: { ...editingService.description, fr: e.target.value },
+                        })
+                      }
+                      placeholder="Description (FR)"
+                      className="px-3 py-2 rounded-xl bg-white border border-[#E2DFEC] text-sm"
+                    />
+                    <input
+                      type="text"
+                      dir="rtl"
+                      value={editingService.description.ar}
+                      onChange={(e) =>
+                        setEditingService({
+                          ...editingService,
+                          description: { ...editingService.description, ar: e.target.value },
+                        })
+                      }
+                      placeholder="Description (AR)"
+                      className="px-3 py-2 rounded-xl bg-white border border-[#E2DFEC] text-sm"
+                    />
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-[#E2DFEC] text-xs font-medium cursor-pointer">
+                      <Upload className="w-3.5 h-3.5" />
+                      Upload Thumbnail
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) =>
+                          handleFileUpload(
+                            e,
+                            (url) => setEditingService({ ...editingService, imageUrl: url }),
+                            600,
+                          )
+                        }
+                      />
+                    </label>
+                    <button
+                      type="submit"
+                      className="px-5 py-2 rounded-xl text-xs font-semibold bg-[#101014] text-white cursor-pointer"
+                    >
+                      Save Service
+                    </button>
+                  </div>
+                </form>
+              )}
+
               <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 {workspace.services.map((svc) => (
                   <div
@@ -1628,6 +2220,16 @@ export function HotelAdminDashboard({
                         {svc.description.en}
                       </p>
                     </div>
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => setEditingService(svc)}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-[#7138D8] hover:underline cursor-pointer"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                        Edit Details
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -1637,9 +2239,50 @@ export function HotelAdminDashboard({
           {/* RESTAURANT MENU */}
           {activeTab === 'restaurant' && (
             <div className="space-y-6">
+              {/* Categories Management */}
+              <div className="rounded-2xl bg-white border border-[#E7E4F0] p-5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="text-sm font-semibold text-[#101014]">Menu Categories</div>
+                  <form onSubmit={handleAddCategory} className="flex gap-2">
+                    <input
+                      type="text"
+                      placeholder="New category name"
+                      value={newCatName}
+                      onChange={(e) => setNewCatName(e.target.value)}
+                      className="px-3 py-1.5 rounded-xl border border-[#E2DFEC] text-xs"
+                    />
+                    <button
+                      type="submit"
+                      className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#101014] text-white cursor-pointer"
+                    >
+                      Add Category
+                    </button>
+                  </form>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {workspace.menuCategories.map((cat) => (
+                    <div
+                      key={cat.id}
+                      className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#F7F6FA] border border-[#E7E4F0] text-xs font-medium"
+                    >
+                      <span>{cat.name.en}</span>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteCategory(cat.id)}
+                        className="text-[#202027]/45 hover:text-red-600 cursor-pointer"
+                        aria-label={`Delete ${cat.name.en}`}
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Add Menu Item */}
               <form
                 onSubmit={handleAddMenuItem}
-                className="rounded-2xl bg-white border border-[#E7E4F0] p-5 grid sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end"
+                className="rounded-2xl bg-white border border-[#E7E4F0] p-5 grid sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end"
               >
                 <div>
                   <label className="block text-xs font-medium text-[#202027]/75 mb-1">
@@ -1695,6 +2338,21 @@ export function HotelAdminDashboard({
                     className="w-full px-3 py-2 rounded-xl border border-[#E2DFEC] text-sm"
                   />
                 </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#202027]/75 mb-1">
+                    Dish Photo
+                  </label>
+                  <label className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-[#E2DFEC] text-xs font-medium hover:border-[#7138D8] cursor-pointer">
+                    <Upload className="w-3.5 h-3.5" />
+                    Upload Photo
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => handleFileUpload(e, setNewItemImage, 800)}
+                    />
+                  </label>
+                </div>
                 <button
                   type="submit"
                   className="py-2.5 px-4 rounded-xl text-xs font-semibold bg-[#7138D8] text-white hover:bg-[#5E2BC0] cursor-pointer"
@@ -1702,6 +2360,101 @@ export function HotelAdminDashboard({
                   Add Menu Item
                 </button>
               </form>
+
+              {editingMenuItem && (
+                <form
+                  onSubmit={handleSaveEditMenuItem}
+                  className="rounded-2xl bg-[#F7F6FA] border border-[#7138D8]/40 p-5 space-y-3"
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="text-sm font-semibold">Edit Dish: {editingMenuItem.name.en}</div>
+                    <button
+                      type="button"
+                      onClick={() => setEditingMenuItem(null)}
+                      className="text-xs text-[#202027]/60 cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                  <div className="grid sm:grid-cols-4 gap-3">
+                    <input
+                      type="text"
+                      required
+                      value={editingMenuItem.name.en}
+                      onChange={(e) =>
+                        setEditingMenuItem({
+                          ...editingMenuItem,
+                          name: { ...editingMenuItem.name, en: e.target.value },
+                        })
+                      }
+                      placeholder="Name (EN)"
+                      className="px-3 py-2 rounded-xl bg-white border border-[#E2DFEC] text-sm"
+                    />
+                    <input
+                      type="number"
+                      min={0}
+                      required
+                      value={editingMenuItem.price}
+                      onChange={(e) =>
+                        setEditingMenuItem({
+                          ...editingMenuItem,
+                          price: Number(e.target.value),
+                        })
+                      }
+                      className="px-3 py-2 rounded-xl bg-white border border-[#E2DFEC] font-mono text-sm"
+                    />
+                    <select
+                      value={editingMenuItem.categoryId}
+                      onChange={(e) =>
+                        setEditingMenuItem({ ...editingMenuItem, categoryId: e.target.value })
+                      }
+                      className="px-3 py-2 rounded-xl bg-white border border-[#E2DFEC] text-sm"
+                    >
+                      {workspace.menuCategories.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name.en}
+                        </option>
+                      ))}
+                    </select>
+                    <label className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-[#E2DFEC] text-xs font-medium cursor-pointer">
+                      <Upload className="w-3.5 h-3.5" />
+                      Replace Photo
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) =>
+                          handleFileUpload(
+                            e,
+                            (url) => setEditingMenuItem({ ...editingMenuItem, imageUrl: url }),
+                            800,
+                          )
+                        }
+                      />
+                    </label>
+                  </div>
+                  <div className="flex gap-3">
+                    <input
+                      type="text"
+                      value={editingMenuItem.description.en}
+                      onChange={(e) =>
+                        setEditingMenuItem({
+                          ...editingMenuItem,
+                          description: { ...editingMenuItem.description, en: e.target.value },
+                        })
+                      }
+                      placeholder="Description"
+                      className="flex-1 px-3 py-2 rounded-xl bg-white border border-[#E2DFEC] text-sm"
+                    />
+                    <button
+                      type="submit"
+                      className="px-5 py-2 rounded-xl text-xs font-semibold bg-[#101014] text-white cursor-pointer"
+                    >
+                      Save Dish
+                    </button>
+                  </div>
+                </form>
+              )}
 
               <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 {workspace.menuItems.map((item) => (
@@ -1727,17 +2480,27 @@ export function HotelAdminDashboard({
                       </div>
                     </div>
                     <div className="px-4 pb-4 flex items-center justify-between gap-2">
-                      <button
-                        type="button"
-                        onClick={() => handleToggleMenuItem(item)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
-                          item.active
-                            ? 'bg-emerald-50 text-emerald-700'
-                            : 'bg-[#F7F6FA] text-[#202027]/60'
-                        }`}
-                      >
-                        {item.active ? 'Active' : 'Hidden'}
-                      </button>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleMenuItem(item)}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                            item.active
+                              ? 'bg-emerald-50 text-emerald-700'
+                              : 'bg-[#F7F6FA] text-[#202027]/60'
+                          }`}
+                        >
+                          {item.active ? 'Active' : 'Hidden'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingMenuItem(item)}
+                          className="p-1.5 rounded-lg border border-[#E2DFEC] text-[#202027]/70 hover:text-[#7138D8] cursor-pointer"
+                          aria-label={`Edit ${item.name.en}`}
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
 
                       {confirmDeleteItemId === item.id ? (
                         <div className="flex gap-1">
@@ -1778,7 +2541,7 @@ export function HotelAdminDashboard({
             <div className="space-y-6">
               <form
                 onSubmit={handleAddOffer}
-                className="rounded-2xl bg-white border border-[#E7E4F0] p-5 grid sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end"
+                className="rounded-2xl bg-white border border-[#E7E4F0] p-5 grid sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end"
               >
                 <div>
                   <label className="block text-xs font-medium text-[#202027]/75 mb-1">
@@ -1827,6 +2590,21 @@ export function HotelAdminDashboard({
                     className="w-full px-3 py-2 rounded-xl border border-[#E2DFEC] text-sm"
                   />
                 </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#202027]/75 mb-1">
+                    Offer Photo
+                  </label>
+                  <label className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-[#E2DFEC] text-xs font-medium hover:border-[#7138D8] cursor-pointer">
+                    <Upload className="w-3.5 h-3.5" />
+                    Upload
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => handleFileUpload(e, setNewOfferImage, 900)}
+                    />
+                  </label>
+                </div>
                 <button
                   type="submit"
                   className="py-2.5 px-4 rounded-xl text-xs font-semibold bg-[#7138D8] text-white hover:bg-[#5E2BC0] cursor-pointer"
@@ -1834,6 +2612,89 @@ export function HotelAdminDashboard({
                   Create Offer
                 </button>
               </form>
+
+              {editingOffer && (
+                <form
+                  onSubmit={handleSaveEditOffer}
+                  className="rounded-2xl bg-[#F7F6FA] border border-[#7138D8]/40 p-5 space-y-3"
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="text-sm font-semibold">Edit Offer: {editingOffer.title.en}</div>
+                    <button
+                      type="button"
+                      onClick={() => setEditingOffer(null)}
+                      className="text-xs text-[#202027]/60 cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                  <div className="grid sm:grid-cols-4 gap-3">
+                    <input
+                      type="text"
+                      required
+                      value={editingOffer.title.en}
+                      onChange={(e) =>
+                        setEditingOffer({
+                          ...editingOffer,
+                          title: { ...editingOffer.title, en: e.target.value },
+                        })
+                      }
+                      className="px-3 py-2 rounded-xl bg-white border border-[#E2DFEC] text-sm"
+                    />
+                    <input
+                      type="text"
+                      value={editingOffer.priceLabel}
+                      onChange={(e) =>
+                        setEditingOffer({ ...editingOffer, priceLabel: e.target.value })
+                      }
+                      className="px-3 py-2 rounded-xl bg-white border border-[#E2DFEC] font-mono text-sm"
+                    />
+                    <input
+                      type="date"
+                      value={editingOffer.validUntil}
+                      onChange={(e) =>
+                        setEditingOffer({ ...editingOffer, validUntil: e.target.value })
+                      }
+                      className="px-3 py-2 rounded-xl bg-white border border-[#E2DFEC] font-mono text-sm"
+                    />
+                    <label className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-[#E2DFEC] text-xs font-medium cursor-pointer">
+                      <Upload className="w-3.5 h-3.5" />
+                      Replace Photo
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) =>
+                          handleFileUpload(
+                            e,
+                            (url) => setEditingOffer({ ...editingOffer, imageUrl: url }),
+                            900,
+                          )
+                        }
+                      />
+                    </label>
+                  </div>
+                  <div className="flex gap-3">
+                    <input
+                      type="text"
+                      value={editingOffer.description.en}
+                      onChange={(e) =>
+                        setEditingOffer({
+                          ...editingOffer,
+                          description: { ...editingOffer.description, en: e.target.value },
+                        })
+                      }
+                      className="flex-1 px-3 py-2 rounded-xl bg-white border border-[#E2DFEC] text-sm"
+                    />
+                    <button
+                      type="submit"
+                      className="px-5 py-2 rounded-xl text-xs font-semibold bg-[#101014] text-white cursor-pointer"
+                    >
+                      Save Offer
+                    </button>
+                  </div>
+                </form>
+              )}
 
               <div className="grid md:grid-cols-3 gap-4">
                 {workspace.offers.map((offer) => (
@@ -1854,17 +2715,27 @@ export function HotelAdminDashboard({
                       <p className="text-xs text-[#202027]/70">{offer.description.en}</p>
                     </div>
                     <div className="flex items-center justify-between">
-                      <button
-                        type="button"
-                        onClick={() => handleToggleOffer(offer)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
-                          offer.active
-                            ? 'bg-emerald-50 text-emerald-700'
-                            : 'bg-[#F7F6FA] text-[#202027]/60'
-                        }`}
-                      >
-                        {offer.active ? 'Active' : 'Paused'}
-                      </button>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleOffer(offer)}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                            offer.active
+                              ? 'bg-emerald-50 text-emerald-700'
+                              : 'bg-[#F7F6FA] text-[#202027]/60'
+                          }`}
+                        >
+                          {offer.active ? 'Active' : 'Paused'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingOffer(offer)}
+                          className="p-1.5 rounded-lg border border-[#E2DFEC] text-[#202027]/70 hover:text-[#7138D8] cursor-pointer"
+                          aria-label={`Edit ${offer.title.en}`}
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
 
                       {confirmDeleteOfferId === offer.id ? (
                         <div className="flex gap-1">
@@ -1896,6 +2767,168 @@ export function HotelAdminDashboard({
                     </div>
                   </div>
                 ))}
+              </div>
+            </div>
+          )}
+
+          {/* TRANSPORT & LOCAL AREA */}
+          {activeTab === 'local' && (
+            <div className="space-y-8">
+              {/* Transportation */}
+              <div className="space-y-4">
+                <h2 className="text-lg font-semibold text-[#101014]">Transportation Contacts</h2>
+                <form
+                  onSubmit={handleAddTransport}
+                  className="rounded-2xl bg-white border border-[#E7E4F0] p-5 grid sm:grid-cols-3 lg:grid-cols-6 gap-3 items-end"
+                >
+                  <select
+                    value={newTrType}
+                    onChange={(e) => setNewTrType(e.target.value as TransportationItem['type'])}
+                    className="px-3 py-2 rounded-xl border border-[#E2DFEC] text-sm bg-white"
+                  >
+                    <option value="taxi">Taxi</option>
+                    <option value="airport_transfer">Airport Transfer</option>
+                    <option value="car_rental">Car Rental</option>
+                    <option value="shuttle">Shuttle</option>
+                  </select>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Service title"
+                    value={newTrTitle}
+                    onChange={(e) => setNewTrTitle(e.target.value)}
+                    className="px-3 py-2 rounded-xl border border-[#E2DFEC] text-sm"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Phone"
+                    value={newTrPhone}
+                    onChange={(e) => setNewTrPhone(e.target.value)}
+                    className="px-3 py-2 rounded-xl border border-[#E2DFEC] text-sm font-mono"
+                  />
+                  <input
+                    type="text"
+                    placeholder="WhatsApp digits"
+                    value={newTrWhatsapp}
+                    onChange={(e) => setNewTrWhatsapp(e.target.value)}
+                    className="px-3 py-2 rounded-xl border border-[#E2DFEC] text-sm font-mono"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Price note"
+                    value={newTrPrice}
+                    onChange={(e) => setNewTrPrice(e.target.value)}
+                    className="px-3 py-2 rounded-xl border border-[#E2DFEC] text-sm"
+                  />
+                  <button
+                    type="submit"
+                    className="py-2.5 px-4 rounded-xl text-xs font-semibold bg-[#7138D8] text-white cursor-pointer"
+                  >
+                    Add Transport
+                  </button>
+                </form>
+
+                <div className="grid md:grid-cols-3 gap-4">
+                  {workspace.transportation.map((tr) => (
+                    <div
+                      key={tr.id}
+                      className="rounded-2xl bg-white border border-[#E7E4F0] p-5 flex flex-col justify-between gap-3"
+                    >
+                      <div>
+                        <div className="text-xs font-mono text-[#7138D8]">{tr.priceNote}</div>
+                        <div className="font-semibold text-[#101014] mt-0.5">{tr.title.en}</div>
+                        <div className="text-xs text-[#202027]/70 mt-1">{tr.contactPhone}</div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteTransport(tr.id)}
+                        className="self-end text-xs text-red-600 hover:underline cursor-pointer"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Local Attractions */}
+              <div className="space-y-4">
+                <h2 className="text-lg font-semibold text-[#101014]">Local Area Recommendations</h2>
+                <form
+                  onSubmit={handleAddAttraction}
+                  className="rounded-2xl bg-white border border-[#E7E4F0] p-5 grid sm:grid-cols-3 lg:grid-cols-6 gap-3 items-end"
+                >
+                  <select
+                    value={newPlaceCat}
+                    onChange={(e) => setNewPlaceCat(e.target.value as LocalAttraction['category'])}
+                    className="px-3 py-2 rounded-xl border border-[#E2DFEC] text-sm bg-white"
+                  >
+                    <option value="attraction">Attraction</option>
+                    <option value="restaurant">Restaurant</option>
+                    <option value="cafe">Cafe</option>
+                    <option value="shopping">Shopping</option>
+                    <option value="activity">Activity</option>
+                  </select>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Place name"
+                    value={newPlaceName}
+                    onChange={(e) => setNewPlaceName(e.target.value)}
+                    className="px-3 py-2 rounded-xl border border-[#E2DFEC] text-sm"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Distance (e.g. 10 min)"
+                    value={newPlaceDist}
+                    onChange={(e) => setNewPlaceDist(e.target.value)}
+                    className="px-3 py-2 rounded-xl border border-[#E2DFEC] text-sm"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Description"
+                    value={newPlaceDesc}
+                    onChange={(e) => setNewPlaceDesc(e.target.value)}
+                    className="px-3 py-2 rounded-xl border border-[#E2DFEC] text-sm"
+                  />
+                  <input
+                    type="url"
+                    placeholder="Google Maps URL (opt)"
+                    value={newPlaceMap}
+                    onChange={(e) => setNewPlaceMap(e.target.value)}
+                    className="px-3 py-2 rounded-xl border border-[#E2DFEC] text-sm"
+                  />
+                  <button
+                    type="submit"
+                    className="py-2.5 px-4 rounded-xl text-xs font-semibold bg-[#101014] text-white hover:bg-[#7138D8] cursor-pointer"
+                  >
+                    Add Place
+                  </button>
+                </form>
+
+                <div className="grid md:grid-cols-3 gap-4">
+                  {workspace.attractions.map((place) => (
+                    <div
+                      key={place.id}
+                      className="rounded-2xl bg-white border border-[#E7E4F0] p-5 flex flex-col justify-between gap-3"
+                    >
+                      <div>
+                        <div className="text-xs text-[#7138D8] capitalize">
+                          {place.category} · {place.distance}
+                        </div>
+                        <div className="font-semibold text-[#101014] mt-0.5">{place.name}</div>
+                        <div className="text-xs text-[#202027]/70 mt-1">{place.description.en}</div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteAttraction(place.id)}
+                        className="self-end text-xs text-red-600 hover:underline cursor-pointer"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
           )}

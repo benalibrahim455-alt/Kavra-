@@ -4,7 +4,7 @@ import { GuestConcierge } from './components/GuestConcierge.tsx';
 import { HotelAdminDashboard } from './components/HotelAdminDashboard.tsx';
 import { MarketingSite } from './components/MarketingSite.tsx';
 import { SuperAdminDashboard } from './components/SuperAdminDashboard.tsx';
-import type { SafeUser } from './types/kavra.ts';
+import type { LanguageCode, SafeUser } from './types/kavra.ts';
 
 type RouteState =
   | { view: 'marketing' }
@@ -43,6 +43,7 @@ function parseLocation(): RouteState {
 
 export default function App() {
   const [route, setRoute] = useState<RouteState>(() => parseLocation());
+  const [lang, setLang] = useState<LanguageCode>('en');
   const [authToken, setAuthToken] = useState<string>('');
   const [currentUser, setCurrentUser] = useState<SafeUser | null>(null);
 
@@ -107,6 +108,7 @@ export default function App() {
       return (
         <AuthPortal
           initialMode="super_admin"
+          lang={lang}
           onBack={() => navigate('/', { view: 'marketing' })}
           onAuthenticated={handleAuthenticated}
         />
@@ -127,6 +129,7 @@ export default function App() {
       return (
         <AuthPortal
           initialMode="hotel"
+          lang={lang}
           onBack={() => navigate('/', { view: 'marketing' })}
           onAuthenticated={handleAuthenticated}
         />
@@ -156,6 +159,7 @@ export default function App() {
     return (
       <AuthPortal
         initialMode={route.mode}
+        lang={lang}
         onBack={() => navigate('/', { view: 'marketing' })}
         onAuthenticated={handleAuthenticated}
       />
@@ -164,6 +168,8 @@ export default function App() {
 
   return (
     <MarketingSite
+      lang={lang}
+      onChangeLang={setLang}
       onOpenGuestDemo={handleOpenGuest}
       onOpenAuth={handleOpenAuth}
     />
